@@ -159,3 +159,36 @@ def register_commands(app):
         click.echo('Generating %d comments...' % comment)
         fake_comment(comment)
         click.echo('Done.')
+
+    @app.cli.command('migrate-accessible-ai')
+    def migrate_accessible_ai():
+        """Add Photo.alt_text and Photo.keywords_text columns if missing.
+
+        Usage: flask migrate-accessible-ai
+        """
+        from sqlalchemy import inspect, text
+        engine = db.engine
+        insp = inspect(engine)
+        columns = {col['name'] for col in insp.get_columns('photo')}
+        added = []
+        with engine.connect() as conn:
+            if 'alt_text' not in columns:
+                try:
+                    conn.execute(text('ALTER TABLE photo ADD COLUMN alt_text VARCHAR(255)'))
+                    added.append('alt_text')
+                except Exception as e:
+                    click.echo(f'Failed to add alt_text: {e}')
+            else:
+                click.echo('alt_text already exists.')
+            if 'keywords_text' not in columns:
+                try:
+                    conn.execute(text('ALTER TABLE photo ADD COLUMN keywords_text TEXT'))
+                    added.append('keywords_text')
+                except Exception as e:
+                    click.echo(f'Failed to add keywords_text: {e}')
+            else:
+                click.echo('keywords_text already exists.')
+        if added:
+            click.echo('Added columns: ' + ', '.join(added))
+        else:
+            click.echo('No changes needed.')

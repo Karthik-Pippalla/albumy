@@ -8,35 +8,87 @@ Demo: http://albumy.helloflask.com
 
 ![Screenshot](https://helloflask.com/screenshots/albumy.png)
 
+## New: Accessible AI (Alt-Text + Keyword Search)
+
+This fork integrates two ML-powered features:
+
+- Auto alt-text on image upload (stored in `Photo.alt_text`, used in `<img alt="...">`).
+- Object/label detection on upload; stored as space-separated keywords in `Photo.keywords_text` and as `Tag`s.
+- Keyword search extended: Photo search matches `description` OR `keywords_text`.
+
+Service implementation: `albumy/services/image_ai.py` using Hugging Face Inference API (or replace with Azure/GCP/AWS).
+
+### Environment Variables (.env)
+
+Create a `.env` file (see `.env.example`):
+
+```
+HF_API_TOKEN=             # optional but recommended (Hugging Face token)
+HF_CAPTION_ENDPOINT=      # optional override
+HF_LABELS_ENDPOINT=       # optional override
+```
+
+Notes:
+- If no token/endpoint is configured, upload still works; alt/labels will be empty.
+- Do not commit credentials. `.env` is gitignored.
+
 ## Installation
 
-clone:
+Clone:
 ```
 $ git clone https://github.com/greyli/albumy.git
 $ cd albumy
 ```
-create & activate virtual env then install dependency:
+Create & activate virtual env then install dependencies:
 
-with venv/virtualenv + pip:
+venv + pip:
 ```
-$ python -m venv env  # use `virtualenv env` for Python2, use `python3 ...` for Python3 on Linux & macOS
-$ source env/bin/activate  # use `env\Scripts\activate` on Windows
+$ python -m venv env
+$ source env/bin/activate
 $ pip install -r requirements.txt
 ```
-or with Pipenv:
+Pipenv:
 ```
 $ pipenv install --dev
 $ pipenv shell
 ```
-generate fake data then run:
+
+## Database Setup
+
+Fresh setup (recommended):
 ```
-$ flask forge
+$ flask init
+$ flask forge   # optional: generate fake data
+```
+
+Existing local DB upgrade (adds `alt_text` and `keywords_text` to `photo`):
+- Non-destructive migration:
+```
+$ flask migrate-accessible-ai
+```
+- Or rebuild (destructive):
+```
+$ flask initdb --drop
+$ flask init
+```
+
+## Run
+```
 $ flask run
-* Running on http://127.0.0.1:5000/
+# http://127.0.0.1:5000/
 ```
-Test account:
-* email: `admin@helloflask.com`
-* password: `helloflask`
+
+## Example Usage
+- Upload a photo at /upload; the app will attempt to auto-generate alt-text and labels.
+- Visit the photo page to see the `<img>` with `alt` filled.
+- Search by keyword via the top search bar (e.g., `dog`, `tree`).
+
+## Test Account
+- email: `admin@helloflask.com`
+- password: `helloflask`
+
+## Replace the ML Provider (optional)
+Update `albumy/services/image_ai.py` to call Azure/GCP/AWS vision APIs. Keep return types the same.
 
 ## License
 

@@ -18,6 +18,13 @@ from albumy.forms.main import DescriptionForm, TagForm, CommentForm
 from albumy.models import User, Photo, Tag, Follow, Collect, Comment, Notification
 from albumy.notifications import push_comment_notification, push_collect_notification
 from albumy.utils import rename_image, resize_image, redirect_back, flash_errors
+# Accessible AI services
+try:
+    from albumy.services.image_ai import generate_caption, detect_labels
+except Exception:  # pragma: no cover
+    generate_caption = lambda _: None
+    detect_labels = lambda _bytes, top_k=10: []
+
 
 main_bp = Blueprint('main', __name__)
 
@@ -61,7 +68,15 @@ def search():
     elif category == 'tag':
         pagination = Tag.query.whooshee_search(q).paginate(page, per_page)
     else:
-        pagination = Photo.query.whooshee_search(q).paginate(page, per_page)
+        # Extend photo search to include keywords_text via simple filter
+        # Note: Whooshee indexes description by default; combine with like on keywords_text
+        base_q = Photo.query
+        if q:
+            base_q = base_q.filter(
+                (Photo.description.ilike(f'%{q}%')) |
+                (Photo.keywords_text.ilike(f'%{q}%'))
+            )
+        pagination = base_q.paginate(page, per_page)
     results = pagination.items
     return render_template('main/search.html', q=q, results=results, pagination=pagination, category=category)
 
@@ -122,7 +137,8 @@ def upload():
     if request.method == 'POST' and 'file' in request.files:
         f = request.files.get('file')
         filename = rename_image(f.filename)
-        f.save(os.path.join(current_app.config['ALBUMY_UPLOAD_PATH'], filename))
+        file_path = os.path.join(current_app.config['ALBUMY_UPLOAD_PATH'], filename)
+        f.save(file_path)
         filename_s = resize_image(f, filename, current_app.config['ALBUMY_PHOTO_SIZE']['small'])
         filename_m = resize_image(f, filename, current_app.config['ALBUMY_PHOTO_SIZE']['medium'])
         photo = Photo(
@@ -131,6 +147,42 @@ def upload():
             filename_m=filename_m,
             author=current_user._get_current_object()
         )
+        # AI: caption + labels
+        try:
+            with open(file_path, 'rb') as img_f:
+                image_bytes = img_f.read()
+            caption = generate_caption(image_bytes)
+            if caption:
+                photo.alt_text = caption
+            labels = detect_labels(image_bytes, top_k=8)
+            if labels:
+                # Store keywords_text
+                unique_labels = []
+                seen = set()
+                for lab, score in labels:
+                    # filter very low scores
+                    if score is not None and score < 0.05:
+                        continue
+                    # split composite labels
+                    for token in str(lab).replace('/', ' ').split():
+                        t = token.strip().lower()
+                        if not t or t in seen:
+                            continue
+                        seen.add(t)
+                        unique_labels.append(t)
+                if unique_labels:
+                    photo.keywords_text = ' '.join(unique_labels[:20])
+                # also create Tag rows (keywords as tags)
+                for name in unique_labels[:10]:
+                    tag = Tag.query.filter_by(name=name).first()
+                    if tag is None:
+                        tag = Tag(name=name)
+                        db.session.add(tag)
+                        db.session.flush()
+                    if tag not in photo.tags:
+                        photo.tags.append(tag)
+        except Exception:
+            pass
         db.session.add(photo)
         db.session.commit()
     return render_template('main/upload.html')
@@ -300,6 +352,10 @@ def new_tag(photo_id):
                 db.session.commit()
             if tag not in photo.tags:
                 photo.tags.append(tag)
+                # update keywords_text
+                words = set((photo.keywords_text or '').split())
+                words.add(tag.name)
+                photo.keywords_text = ' '.join(sorted(words))
                 db.session.commit()
         flash('Tag added.', 'success')
 
@@ -391,6 +447,11 @@ def delete_tag(photo_id, tag_id):
     if current_user != photo.author and not current_user.can('MODERATE'):
         abort(403)
     photo.tags.remove(tag)
+    # update keywords_text
+    words = set((photo.keywords_text or '').split())
+    if tag.name in words:
+        words.remove(tag.name)
+    photo.keywords_text = ' '.join(sorted(words))
     db.session.commit()
 
     if not tag.photos:

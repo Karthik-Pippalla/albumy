@@ -68,6 +68,14 @@ class BaseConfig:
 
     WHOOSHEE_MIN_STRING_LEN = 1
 
+    # Accessible AI: configuration via environment variables.
+    # HF_API_TOKEN: optional Hugging Face token for the Inference API.
+    # HF_CAPTION_ENDPOINT: override caption model endpoint.
+    # HF_LABELS_ENDPOINT: override labels model endpoint.
+    HF_API_TOKEN = os.getenv('HF_API_TOKEN')
+    HF_CAPTION_ENDPOINT = os.getenv('HF_CAPTION_ENDPOINT')
+    HF_LABELS_ENDPOINT = os.getenv('HF_LABELS_ENDPOINT')
+
 
 class DevelopmentConfig(BaseConfig):
     SQLALCHEMY_DATABASE_URI = \

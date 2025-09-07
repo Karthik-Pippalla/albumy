@@ -234,6 +234,9 @@ class Photo(db.Model):
     can_comment = db.Column(db.Boolean, default=True)
     flag = db.Column(db.Integer, default=0)
     author_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    # Accessible AI fields
+    alt_text = db.Column(db.String(255))  # auto-generated image description for accessibility
+    keywords_text = db.Column(db.Text)    # space-separated labels/keywords for search
 
     author = db.relationship('User', back_populates='photos')
     comments = db.relationship('Comment', back_populates='photo', cascade='all')
