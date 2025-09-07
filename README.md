@@ -1,96 +1,98 @@
-# Albumy
+# Albumy (Accessible AI fork)
 
-*Capture and share every wonderful moment.*
+Capture and share every wonderful moment — with built‑in accessibility.
 
-> Example application for *[Python Web Development with Flask](https://helloflask.com/en/book/1)* (《[Flask Web 开发实战](https://helloflask.com/book/1)》).
+This is a fork of the Albumy demo app that adds ML-powered accessibility and discovery:
+- Auto-generate alt-text for images on upload.
+- Detect objects/labels and store them as keywords/tags.
+- Extend photo search to include detected keywords.
 
-Demo: http://albumy.helloflask.com
+Upstream project: https://github.com/greyli/albumy (from the book “Python Web Development with Flask”).
+This fork: https://github.com/Karthik-Pippalla/albumy (branch: `git`).
 
 ![Screenshot](https://helloflask.com/screenshots/albumy.png)
 
-## New: Accessible AI (Alt-Text + Keyword Search)
+## Features (this fork)
+- Auto alt-text on upload
+  - Stored in `Photo.alt_text`, rendered in all `<img alt="...">` usages.
+- Keyword/label detection on upload
+  - Stored as a normalized, space-separated string in `Photo.keywords_text` and also attached as `Tag`s.
+- Keyword search
+  - Photo search matches `description` OR `keywords_text`.
+- Safe defaults
+  - If no ML credentials are provided, uploads still succeed and fall back to user description/username for `alt`.
 
-This fork integrates two ML-powered features:
+Implementation highlights:
+- Service module: `albumy/services/image_ai.py` (uses Hugging Face Inference API by default; easily swappable).
+- Upload flow integration: `albumy/blueprints/main.py` (calls caption + label detection after saving the image).
+- Data model: `albumy/models.py` adds `alt_text` and `keywords_text` to `Photo`.
+- Templates: `albumy/templates/**` updated so all images have meaningful `alt` text.
+- Config: `albumy/settings.py` reads provider endpoints/tokens from environment.
 
-- Auto alt-text on image upload (stored in `Photo.alt_text`, used in `<img alt="...">`).
-- Object/label detection on upload; stored as space-separated keywords in `Photo.keywords_text` and as `Tag`s.
-- Keyword search extended: Photo search matches `description` OR `keywords_text`.
+## Quickstart
 
-Service implementation: `albumy/services/image_ai.py` using Hugging Face Inference API (or replace with Azure/GCP/AWS).
-
-### Environment Variables (.env)
-
-Create a `.env` file (see `.env.example`):
-
+1) Clone and switch to the working branch
 ```
-HF_API_TOKEN=             # optional but recommended (Hugging Face token)
-HF_CAPTION_ENDPOINT=      # optional override
-HF_LABELS_ENDPOINT=       # optional override
-```
-
-Notes:
-- If no token/endpoint is configured, upload still works; alt/labels will be empty.
-- Do not commit credentials. `.env` is gitignored.
-
-## Installation
-
-Clone:
-```
-$ git clone https://github.com/greyli/albumy.git
+$ git clone https://github.com/Karthik-Pippalla/albumy.git
 $ cd albumy
+$ git checkout git
 ```
-Create & activate virtual env then install dependencies:
 
-venv + pip:
+2) Create a virtual environment and install dependencies
 ```
 $ python -m venv env
 $ source env/bin/activate
 $ pip install -r requirements.txt
 ```
-Pipenv:
-```
-$ pipenv install --dev
-$ pipenv shell
-```
+(Alternatively: `pipenv install --dev && pipenv shell`)
 
-## Database Setup
+3) Configure environment (optional but recommended)
+- Copy `.env.example` to `.env` and set tokens/endpoints as needed.
+```
+HF_API_TOKEN=             # optional Hugging Face token
+HF_CAPTION_ENDPOINT=      # optional custom endpoint
+HF_LABELS_ENDPOINT=       # optional custom endpoint
+```
+Notes:
+- Without credentials, uploads still work; AI fields will be empty and the app uses safe fallbacks for `alt`.
+- `.env` is gitignored.
 
-Fresh setup (recommended):
+4) Initialize the database
 ```
 $ flask init
-$ flask forge   # optional: generate fake data
+# Optional demo data:
+$ flask forge
 ```
-
-Existing local DB upgrade (adds `alt_text` and `keywords_text` to `photo`):
-- Non-destructive migration:
+Updating an existing local DB (adds `alt_text` and `keywords_text` to `photo`):
 ```
 $ flask migrate-accessible-ai
 ```
-- Or rebuild (destructive):
-```
-$ flask initdb --drop
-$ flask init
-```
+(Or rebuild: `flask initdb --drop && flask init`)
 
-## Run
+5) Run the app
 ```
 $ flask run
 # http://127.0.0.1:5000/
 ```
 
-## Example Usage
-- Upload a photo at /upload; the app will attempt to auto-generate alt-text and labels.
-- Visit the photo page to see the `<img>` with `alt` filled.
-- Search by keyword via the top search bar (e.g., `dog`, `tree`).
+## Example usage
+- Go to /upload, add a photo; the server will attempt to generate alt-text and labels.
+- Open the photo page to see the `<img>` with `alt` populated.
+- Try the top search bar with object keywords (e.g., `dog`, `tree`).
 
-## Test Account
+## Configuration details
+- Provider defaults: Hugging Face Inference API via HTTPS `requests` with sensible timeouts.
+- Swapping providers: Update `albumy/services/image_ai.py` to call Azure/GCP/AWS; keep return types the same.
+- Dependencies: `requests` is included in `requirements.txt` for API calls.
+
+## Notes and accessibility choices
+- Alt-text priority: `photo.alt_text` (AI) → `photo.description` (user) → "Photo by <username>".
+- If AI is unavailable, user actions aren’t blocked; uploads complete with fallbacks.
+- Templates were audited so avatars and thumbnails also include descriptive `alt` text.
+
+## Test account
 - email: `admin@helloflask.com`
 - password: `helloflask`
 
-## Replace the ML Provider (optional)
-Update `albumy/services/image_ai.py` to call Azure/GCP/AWS vision APIs. Keep return types the same.
-
 ## License
-
-This project is licensed under the MIT License (see the
-[LICENSE](LICENSE) file for details).
+MIT (see [LICENSE](LICENSE)).
